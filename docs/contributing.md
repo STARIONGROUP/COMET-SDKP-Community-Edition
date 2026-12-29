@@ -142,6 +142,31 @@ start _build/html/index.html  # Windows
 xdg-open _build/html/index.html  # Linux
 ```
 
+### Updating the COMET SDK
+
+The .NET libraries in `src/comet_sdkp/libs/` are the COMET SDK package `CDP4ServicesDal-CE` and
+everything it depends on. The current version is **30.3.2**. Replace all files together, so that they
+keep matching each other. You need the .NET SDK (`dotnet`) for this.
+
+1. Create an empty folder outside the repository with a file `sdk.csproj`. Set the new version in it:
+
+   ```xml
+   <Project Sdk="Microsoft.NET.Sdk">
+     <PropertyGroup>
+       <TargetFramework>net48</TargetFramework>
+     </PropertyGroup>
+     <ItemGroup>
+       <PackageReference Include="CDP4ServicesDal-CE" Version="30.3.2" />
+     </ItemGroup>
+   </Project>
+   ```
+
+2. Run `dotnet build -c Release -o out` in that folder.
+3. Delete all files in `src/comet_sdkp/libs/` and copy every DLL from `out` into it, except `sdk.dll`.
+4. Run the tests, and check a login and a changed value against a test server. The unit tests replace
+   the .NET libraries with mocks, so they do not notice a problem in the new version.
+5. Update the version number in this section.
+
 ## Code Standards
 
 ### Type Hints
