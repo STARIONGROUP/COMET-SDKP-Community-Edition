@@ -2,7 +2,7 @@
 
 # COMET SDKP Community Edition
 
-A Python SDK providing clean, Pythonic bindings to the COMET native SDK (CDP4 - COMET Data Exchange Protocol).
+A Python SDK providing clean, Pythonic bindings to the .NET CDP4-COMET SDK (CDP4 - COMET Data Exchange Protocol).
 
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue)](https://www.python.org/downloads/)
 [![License: LGPL-2.1](https://img.shields.io/badge/License-LGPL--2.1-green.svg)](LICENSE)
@@ -19,7 +19,7 @@ A Python SDK providing clean, Pythonic bindings to the COMET native SDK (CDP4 - 
 
 - Python 3.12 or higher
 - [pythonnet](https://pythonnet.github.io/) >= 3.0.5 (installed automatically)
-- .NET Framework (for the pythonnet integration)
+- .NET Framework 4.8 on Windows, or [Mono](https://www.mono-project.com/) on Linux and macOS
 - Network access to a CDP4-COMET server at runtime
 
 ## Installation
@@ -79,6 +79,8 @@ else:
 
 ## Usage Example: Read and Modify Parameters
 
+This example overwrites the mass of every element it finds, so try it on a test model.
+
 ```python
 from comet_sdkp.CDP4Adaptor import (
     Cdp4SessionService,
@@ -100,20 +102,26 @@ if result is None:
         domains = service.getAvailableDomains(model)
         iteration = service.openActiveIteration(model, domains[0])
 
-        if iteration and iteration.Option:
-            # Compute the product tree and find the elements with a Mass parameter
+        # openActiveIteration() returns an error string on failure
+        if isinstance(iteration, str):
+            print(f"Failed to open the iteration: {iteration}")
+        elif iteration.Option:
+            # Compute the product tree and find the elements with a mass parameter
+            # The name of the parameter type is case-sensitive
             tree = computeProductTree(iteration, iteration.Option[0])
-            mass_elements = getElementByParameterTypeWhereAllValuesAreSet(tree, "Mass")
-            print(f"Found {len(mass_elements)} elements with Mass")
+            mass_elements = getElementByParameterTypeWhereAllValuesAreSet(tree, "mass")
+            print(f"Found {len(mass_elements)} elements with mass")
 
             # Prepare a transaction and modify the values
             cloned_iteration, transaction = prepareTransaction(iteration)
 
             for element in mass_elements:
                 for param in element.NestedParameter:
-                    if hasattr(param, "ValueSet"):
-                        for value_set in param.ValueSet:
-                            setValue(value_set, ParameterSwitchKind.MANUAL, ["100.0"])
+                    if param.AssociatedParameter.ParameterType.Name == "mass":
+                        # Change a copy and add it to the transaction, otherwise it is not saved
+                        value_set = param.ValueSet.__implementation__.Clone(False)
+                        setValue(value_set, ParameterSwitchKind.MANUAL, ["100.0"])
+                        transaction.CreateOrUpdate(value_set)
 
             # write() returns None on success, an error string on failure
             write_result = service.write(transaction)

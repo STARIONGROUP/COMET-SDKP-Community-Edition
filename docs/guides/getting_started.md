@@ -5,6 +5,7 @@ This guide will help you get started with the COMET SDKP Community Edition.
 ## Prerequisites
 
 - Python 3.12 or higher installed
+- .NET Framework 4.8 on Windows, or Mono on Linux and macOS
 - A CDP4 server instance running and accessible
 - Valid CDP4 credentials
 
@@ -31,12 +32,11 @@ source venv/bin/activate
 ### Step 2: Install COMET SDKP
 
 ```bash
-# Install the published package
-pip install comet-sdkp
-
-# For development (from source)
-# pip install -e ".[dev]"
+# The package is not published on PyPI yet, so install it from GitHub (this needs Git)
+pip install git+https://github.com/STARIONGROUP/COMET-SDKP-Community-Edition.git
 ```
+
+See the [Installation Guide](installation.md) for the other methods.
 
 ### Step 3: Write Your First Script
 
@@ -73,6 +73,7 @@ def main():
     
     if not models:
         print("No models found")
+        service.close()
         return
     
     print(f"✓ Found {len(models)} model(s):\n")
@@ -93,6 +94,9 @@ def main():
                 print(f"  {i}. {domain.Name}")
         else:
             print("No domains found")
+
+    # Always close the session
+    service.close()
 
 if __name__ == "__main__":
     main()
@@ -159,6 +163,9 @@ else:
                     
                     for element in tree:
                         print(f"  - {element.Name}")
+
+    # Always close the session
+    service.close()
 ```
 
 ## Error Handling

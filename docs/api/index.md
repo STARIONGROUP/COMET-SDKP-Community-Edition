@@ -21,6 +21,7 @@ comet_sdkp
 ### Session Management
 - `Cdp4SessionService()` - Create a new service instance
 - `Cdp4SessionService.open()` - Connect to a CDP4 server
+- `Cdp4SessionService.close()` - Close the session
 - `Cdp4SessionService.isSessionOpen` - Check connection status
 
 ### Model and Domain Operations
@@ -71,9 +72,15 @@ tree = computeProductTree(iteration, option)
 
 ### Filter and Modify
 ```python
-elements = getElementByParameterType(tree, "Mass")
-iteration, transaction = prepareTransaction(iteration)
-# ... make changes ...
+elements = getElementByParameterType(tree, "mass")
+parameter = next(
+    p for p in elements[0].NestedParameter if p.AssociatedParameter.ParameterType.Name == "mass"
+)
+
+cloned_iteration, transaction = prepareTransaction(iteration)
+value_set = parameter.ValueSet.__implementation__.Clone(False)
+setValue(value_set, ParameterSwitchKind.MANUAL, ["100"])
+transaction.CreateOrUpdate(value_set)
 service.write(transaction)
 ```
 

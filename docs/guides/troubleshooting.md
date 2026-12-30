@@ -28,11 +28,11 @@ No connection could be made because the target machine actively refused it
 3. Ensure firewall is not blocking the connection
 4. Check that the server has the correct URL scheme (http vs https)
 
-### Error: "Authentication failed"
+### Error: "Unauthorized"
 
 **Symptom:**
 ```
-Invalid username or password
+The data-source replied with code Unauthorized: Unauthorized
 ```
 
 **Solution:**
@@ -52,9 +52,15 @@ ModuleNotFoundError: No module named 'clr'
 
 **Solution:**
 ```bash
-# Reinstall pythonnet
-pip install --force-reinstall pythonnet>=3.0.5
+# Reinstall pythonnet. The quotes are needed, because > has a special meaning in the shell
+pip install --force-reinstall "pythonnet>=3.0.5"
 ```
+
+### Error: "No module named 'CDP4Common'"
+
+**Cause:** pythonnet uses .NET 6 or higher (.NET Core), but the bundled SDK needs .NET Framework 4.8 or Mono
+
+**Solution:** See the [Installation Guide](installation.md#other-requirements)
 
 ### Error: "No module named 'comet_sdkp'"
 
@@ -65,12 +71,9 @@ ModuleNotFoundError: No module named 'comet_sdkp'
 
 **Solution:**
 ```bash
-# Install the SDK
-pip install comet-sdkp
-
-# Or from source
+# The package is not published on PyPI yet, so install it from the source code
 cd COMET-SDKP-Community-Edition
-pip install -e .
+pip install .
 ```
 
 ## Session Issues
@@ -96,23 +99,51 @@ service.open(url, username, password)
 - No models are assigned to your user account
 - The CDP4 server has no models defined
 - Permission issue
+- The session is not open or the call failed. `getParticipantModels()` returns an empty list then as well
 
 **Solution:**
 1. Check in CDP4 that models exist
 2. Verify your user has access to the models
 3. Contact your CDP4 administrator
+4. Check the log messages. Failed calls are written to the standard `logging` module
 
-### Error: "Failed to open Iteration"
+### Error: "No active iteration found for model"
 
-**Cause:**
-- Iteration doesn't exist
-- Domain doesn't have access
-- Iteration is frozen (read-only)
+**Cause:** All iterations of the model are frozen (read-only)
+
+**Solution:** Create a new iteration in COMET. `openActiveIteration()` can only open the iteration that is not frozen
+
+### Error: "'str' object has no attribute ..." after openActiveIteration()
+
+**Cause:** The iteration could not be opened. The function then returns the error as a string, not an iteration
 
 **Solution:**
-1. Check iteration exists and is active
-2. Verify domain has correct permissions
-3. Check if iteration is frozen in CDP4
+```python
+iteration = service.openActiveIteration(model, domain)
+if isinstance(iteration, str):
+    print(f"Failed to open iteration: {iteration}")
+```
+
+### Error: "nestedElements list cannot be None or empty"
+
+**Cause:** The product tree is empty, for example because the iteration has no top element
+
+**Solution:**
+```python
+tree = computeProductTree(iteration, option)
+if tree:
+    mass_elements = getElementByParameterType(tree, "mass")
+```
+
+### No elements found, but the parameter exists
+
+**Cause:** The name of a parameter type is case-sensitive. `mass` and `Mass` are different names
+
+### A changed value is not saved, but write() reports success
+
+**Cause:** The changed value was not added to the transaction with `CreateOrUpdate()`
+
+**Solution:** See [setValue()](../api/comet_sdkp.md#setvalue)
 
 ## Performance Issues
 
@@ -126,7 +157,7 @@ service.open(url, username, password)
 ```python
 # Good - filter first
 tree = computeProductTree(iteration, option)
-mass_elements = getElementByParameterType(tree, "Mass")
+mass_elements = getElementByParameterType(tree, "mass")
 
 # Bad - iterate all then filter
 for element in tree:
@@ -191,18 +222,21 @@ finally:
 
 ### Handling Multiple Errors
 
+`open()` does not raise an exception when the login fails, it returns the error as a string:
+
 ```python
-try:
-    service.open(url, user, password)
-except Exception as e:
-    if "resolved" in str(e):
-        print("Server not found")
-    elif "refused" in str(e):
-        print("Server is not running")
-    elif "Authentication" in str(e):
-        print("Invalid credentials")
-    else:
-        print(f"Unknown error: {e}")
+error = service.open(url, user, password)
+
+if error is None:
+    print("Connected")
+elif "resolved" in error:
+    print("Server not found")
+elif "refused" in error:
+    print("Server is not running")
+elif "Unauthorized" in error:
+    print("Invalid credentials")
+else:
+    print(f"Unknown error: {error}")
 ```
 
 ## Getting Help

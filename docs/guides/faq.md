@@ -18,7 +18,7 @@ You can:
 
 ### Is this production-ready?
 
-The SDK is actively maintained and suitable for production use. However, always test thoroughly in your environment before deploying to production.
+Not yet. Version 0.1.0 is an early version (alpha) without a published release, and the API can still change. Test your scripts on a test model first.
 
 ### Where can I get help?
 
@@ -44,9 +44,7 @@ See [Installation Guide](installation.md) for detailed instructions.
 
 ### Where do I get the wheel file?
 
-The wheel file is available from:
-- Your distribution source
-- You can build it yourself using `python -m build`
+There is no published release yet. Build it yourself from the source code with `python -m build`. See [Method 4](installation.md#method-4-build-wheel-file-from-source).
 
 ### How do I install from the wheel file?
 
@@ -80,6 +78,7 @@ pip install .
 
 - **Python**: 3.12 or higher
 - **OS**: Windows, macOS, or Linux
+- **.NET**: .NET Framework 4.8 on Windows, or Mono on Linux and macOS
 - **RAM**: Minimum 512MB
 - **Disk**: Minimum 100MB
 - **Network**: Access to a CDP4 server (for runtime)
@@ -94,7 +93,7 @@ The SDK requires Python 3.12+. Check your version with `python --version`. If yo
 
 ### What about macOS and Linux?
 
-The SDK works on all major platforms. The installation steps are the same - just use `source venv/bin/activate` instead of `venv\Scripts\activate` on Windows.
+You need [Mono](https://www.mono-project.com/) there, because the bundled COMET SDK is built for .NET Framework. After that the steps are the same, with `source venv/bin/activate` instead of `venv\Scripts\activate`. Linux is tested on Debian 12, macOS is not tested.
 
 ### How do I create a virtual environment?
 
@@ -120,7 +119,11 @@ Virtual environments are recommended to avoid conflicts with other Python packag
 
 ```python
 service = Cdp4SessionService()
-service.open("http://localhost:5000", "username", "password")
+error = service.open("http://localhost:5000", "username", "password")
+
+# open() does not raise an exception when the login fails, it returns the error
+if error is not None:
+    print(f"Login failed: {error}")
 ```
 
 ### How do I connect to a remote server?
@@ -167,10 +170,14 @@ from comet_sdkp.CDP4Adaptor import prepareTransaction, setValue
 from CDP4Common.EngineeringModelData import ParameterSwitchKind
 
 # Prepare transaction
-iteration, transaction = prepareTransaction(iteration)
+cloned_iteration, transaction = prepareTransaction(iteration)
 
-# Set new value
+# Set the new value on a copy. nested_parameter is a parameter of an element in the product tree
+value_set = nested_parameter.ValueSet.__implementation__.Clone(False)
 setValue(value_set, ParameterSwitchKind.MANUAL, ["100"])
+
+# Add the copy to the transaction, otherwise the new value is not saved
+transaction.CreateOrUpdate(value_set)
 
 # Write to server
 service.write(transaction)
@@ -180,13 +187,17 @@ service.write(transaction)
 
 ### What's the difference between MANUAL, COMPUTED, and REFERENCE?
 
-- **MANUAL** - User-provided values
-- **COMPUTED** - Values calculated from a formula
-- **REFERENCE** - Reference to another parameter's value
+A parameter has three values next to each other. The switch decides which one is the actual value:
+
+- **MANUAL** - A value typed in by the owner
+- **COMPUTED** - A value calculated by the owner, for example by a script
+- **REFERENCE** - A value from another source, to compare with
+
+The SDK does not calculate anything itself. `setValue()` stores the value you give it.
 
 ### What does getParticipantModels() return?
 
-Returns a list of engineering models assigned to the current user account.
+Returns a list of engineering models assigned to the current user account. The list is also empty when the session is not open or when the call fails, so check the log if you expected models.
 
 ### What does getAvailableDomains() return?
 
@@ -194,7 +205,7 @@ Returns a list of domains of expertise that the user can work with in the select
 
 ### What is a NestedElement?
 
-A NestedElement is a hierarchical representation of elements within an iteration. It represents the product tree structure.
+A NestedElement is one element in the product tree of an option. `computeProductTree()` returns them as a flat list in no fixed order. The `ShortName` contains the full path, for example `Sat.Payload.Camera`.
 
 ### What is a Transaction?
 
@@ -217,6 +228,8 @@ ActualValue is the current value of a parameter. It can be:
 - A number (e.g., "100")
 - A string (e.g., "Component A")
 - Unset (represented as "-")
+
+It is always text, also for a number. Use `float(value)` to calculate with it, after checking that it is not "-".
 
 ## CDP4-COMET Questions
 
@@ -248,10 +261,15 @@ def test_get_models():
     service = Cdp4SessionService()
     service.isSessionOpen = True
     service.session = MagicMock()
-    
+
+    # Only models with the current user as participant are returned
+    participant = MagicMock()
+    participant.Person.Iid = service.session.ActivePerson.Iid
+
     mock_model = MagicMock()
     mock_model.Name = "Test Model"
-    
+    mock_model.Participant = [participant]
+
     service.session.RetrieveSiteDirectory.return_value.Model = [mock_model]
     
     models = service.getParticipantModels()
@@ -301,7 +319,7 @@ For models with thousands of elements, filtering and batching are essential.
 
 ### Can I use this with async/await?
 
-Currently, the SDK uses synchronous APIs. Async support is planned for future releases. For now, use threading if you need async behavior.
+No, all calls wait until they are finished. A call that is waiting for the server cannot be stopped with Ctrl+C.
 
 ### Can I extend the SDK?
 
