@@ -201,6 +201,41 @@ class TestCdp4SessionServiceOpen:
                     assert service.isSessionOpen is False
                     assert service.session is None
 
+    def test_open_again_after_failed_open_uses_new_connection(self):
+        """Test that a login after a failed login does not reuse the old connection"""
+        service = Cdp4SessionService()
+
+        with patch("comet_sdkp.CDP4Adaptor.CdpServicesDal", side_effect=lambda _: MagicMock()):
+            with patch("comet_sdkp.CDP4Adaptor.Session") as mock_session_class:
+                awaiter = mock_session_class.return_value.Open.return_value.GetAwaiter
+                get_result = awaiter.return_value.GetResult
+
+                get_result.side_effect = Exception("Unauthorized")
+                assert "Unauthorized" in service.open("http://localhost:5000", "user", "wrong")
+
+                get_result.side_effect = None
+                assert service.open("http://localhost:5000", "user", "pass") is None
+
+                first_call, second_call = mock_session_class.call_args_list
+                assert second_call.args[0] is not first_call.args[0]
+                assert second_call.args[0] is service.dal
+                assert service.isSessionOpen is True
+
+    def test_open_again_without_close_uses_new_connection(self):
+        """Test that a login after resetting the service by hand does not reuse the old connection"""
+        service = Cdp4SessionService()
+
+        with patch("comet_sdkp.CDP4Adaptor.CdpServicesDal", side_effect=lambda _: MagicMock()):
+            with patch("comet_sdkp.CDP4Adaptor.Session") as mock_session_class:
+                assert service.open("http://localhost:5000", "user", "pass") is None
+
+                service.isSessionOpen = False
+                service.session = None
+                assert service.open("http://localhost:5000", "user", "pass") is None
+
+                first_call, second_call = mock_session_class.call_args_list
+                assert second_call.args[0] is not first_call.args[0]
+
 
 # ... (resto del código igual) ...
 class TestCdp4SessionServiceClose:

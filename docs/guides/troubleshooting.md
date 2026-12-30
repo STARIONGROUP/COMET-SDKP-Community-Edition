@@ -83,8 +83,7 @@ pip install -e .
 ```python
 # Close existing session first
 if service.isSessionOpen:
-    service.isSessionOpen = False
-    service.session = None
+    service.close()
 
 # Then open new session
 service.open(url, username, password)
@@ -144,8 +143,7 @@ for element in tree:
 ```python
 # Release memory
 del large_list
-service.isSessionOpen = False
-service.session = None
+service.close()
 ```
 
 ## Type Errors in Tests
@@ -185,8 +183,7 @@ try:
     # Do work
 finally:
     if service.isSessionOpen:
-        service.isSessionOpen = False
-        service.session = None
+        service.close()
 ```
 
 ### Handling Multiple Errors
