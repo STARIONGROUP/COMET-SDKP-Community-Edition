@@ -10,14 +10,15 @@ This guide will help you install the COMET SDKP Community Edition.
 
 ### Operating System
 - Windows (tested on Windows 11)
-- macOS (10.14+)
-- Linux (Ubuntu 20.04+, etc.)
+- Linux with Mono (import, login and listing models tested on Debian 12)
+- macOS with Mono (not tested)
 
 ### Other Requirements
 - **pythonnet** >= 3.0.5 (automatically installed)
-- **.NET runtime** (for pythonnet integration).  
-  - On Windows ensure either .NET Framework (4.7.2+) or .NET 6+ runtime is installed.
-  - On macOS/Linux install the appropriate .NET runtime for pythonnet usage.
+- **.NET runtime**. The bundled COMET SDK is built for .NET Framework 4.8.
+  - On Windows you need .NET Framework 4.8, which is part of Windows 11.
+  - On Linux and macOS you need [Mono](https://www.mono-project.com/). pythonnet recommends version 6.12 or higher.
+  - .NET 6 or higher (.NET Core) is not enough. Importing the SDK on it fails.
 - Minimum 512MB RAM
 - 100MB disk space
 - Git (only needed for source installation)
@@ -29,7 +30,8 @@ This guide will help you install the COMET SDKP Community Edition.
 This is the **preferred and easiest installation method**. Use this if you have the `.whl` file.
 
 **Get the Wheel File:**
-- Download `comet_sdkp-0.1.0-py3-none-any.whl` from your distribution source
+- There is no published release yet. Build the file yourself with [Method 4](#method-4-build-wheel-file-from-source),
+  or get `comet_sdkp-0.1.0-py3-none-any.whl` from someone who did.
 
 **Installation Steps:**
 
@@ -58,7 +60,7 @@ python -c "from comet_sdkp.CDP4Adaptor import Cdp4SessionService; print('✓ SDK
 - ✅ Fastest installation (no compilation needed)
 - ✅ No need to clone the repository
 - ✅ Easy to share and distribute
-- ✅ Works on any system with Python 3.12+
+- ✅ One file for all systems with Python 3.12+ and .NET Framework 4.8 or Mono
 
 ### Method 2: Install from Source
 
@@ -163,18 +165,10 @@ The wheel file will be available in the `dist/` directory for sharing.
 If you need additional functionality beyond the base SDK installation:
 
 ```bash
-# Documentation tools (to build docs locally)
-# Only needed if installing from source
-pip install sphinx myst-parser
-
-# Testing tools
-# Only needed if installing from source
-pip install pytest pytest-cov
-
-# All development tools (from source installation)
+# Testing and code quality tools (from source installation)
 pip install -e ".[dev]"
 
-# All documentation tools (from source installation)
+# Documentation tools (from source installation)
 pip install -e ".[docs]"
 ```
 
@@ -241,12 +235,17 @@ This means pythonnet is not properly installed or the .NET runtime is missing.
 **Solution:**
 ```bash
 # Make sure you're in the virtual environment
-# Then reinstall pythonnet
-pip install --force-reinstall pythonnet>=3.0.5
-
-# On Windows ensure a compatible .NET runtime is installed:
-# - .NET Framework 4.7.2+ or .NET 6+ runtime
+# Then reinstall pythonnet. The quotes are needed, because > has a special meaning in the shell
+pip install --force-reinstall "pythonnet>=3.0.5"
 ```
+
+### Error: "No module named 'CDP4Common'"
+
+pythonnet uses .NET 6 or higher (.NET Core), which cannot load the bundled SDK.
+
+**Solution:**
+- Windows: install .NET Framework 4.8 and remove the environment variable `PYTHONNET_RUNTIME` if it is set to `coreclr`.
+- Linux and macOS: install Mono.
 
 ### Error: "No module named 'comet_sdkp'"
 

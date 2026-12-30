@@ -2,8 +2,9 @@
 Basic connection example for CDP4 Python Adaptor
 
 WARNING:
-    This script connects to a real backend and may modify data.
-    Do not run in production environments.
+    This script changes data on the server without asking. In every model of the user that has
+    elements with an "electric current" value, it overwrites the first parameter of the top
+    element, whatever that parameter is. Only run it on a server with test models.
 
 Requirements:
     - Running CDP4-COMET server at http://localhost:5000

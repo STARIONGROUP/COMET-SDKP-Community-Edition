@@ -47,22 +47,23 @@ Creates a new session service instance. Initializes internal components:
 
 #### Key Methods
 
-##### `open(uri: str, username: str, password: str) -> str | None`
+##### `open(serverUri: str, userName: str, password: str, timeout_seconds: int = 30) -> str | None`
 
 Connect to a CDP4 server.
 
 **Parameters:**
-- `uri` (str) - Server URL (e.g., `"http://localhost:5000"`)
-- `username` (str) - User account name
+- `serverUri` (str) - Server URL (e.g., `"http://localhost:5000"`)
+- `userName` (str) - User account name
 - `password` (str) - User password
+- `timeout_seconds` (int) - Not used yet, see [issue 10](https://github.com/STARIONGROUP/COMET-SDKP-Community-Edition/issues/10)
 
 **Returns:**
 - `None` if successful
-- Error message string if failed
+- Error message string if failed, for example when the server is unreachable or the password is wrong
 
 **Raises:**
-- Network errors if server is unreachable
-- Authentication errors if credentials are invalid
+- `InvalidParametersException` if the URL, user name or password is empty
+- `SessionException` if the session is already open
 
 **Example:**
 ```python
@@ -75,15 +76,26 @@ else:
     print(f"Connection failed: {result}")
 ```
 
+##### `close() -> str | None`
+
+Close the session. Always call this when you are done.
+
+**Returns:**
+- `None` if successful, or if no session was open
+- Error message string if failed
+
+**Example:**
+```python
+service.close()
+```
+
 ##### `getParticipantModels() -> list`
 
 Retrieve all models assigned to the current user.
 
 **Returns:**
 - List of engineering model objects
-
-**Requires:**
-- Session must be open (`isSessionOpen == True`)
+- An empty list if the session is not open or the call fails. The error is only logged
 
 **Example:**
 ```python
@@ -102,8 +114,9 @@ Get domains of expertise available for a model.
 
 **Returns:**
 - List of domain objects
+- An empty list if the session is not open or the call fails. The error is only logged
 
-**Raises:**  
+**Raises:**
 - `InvalidParametersException` if setup parameter is missing
 
 **Example:**
@@ -125,7 +138,7 @@ Open the active iteration for a model and domain.
 
 **Returns:**
 - Iteration object if successful
-- Error message string if failed
+- Error message string if failed, or if the session is not open. Check this with `isinstance(iteration, str)`
 
 **Raises:**
 - `InvalidParametersException` if setup or domain not provided
@@ -151,8 +164,12 @@ Write transaction changes to the server.
 - `None` if successful
 - Error message string if failed
 
-**Requires:**
-- Session must be open
+**Raises:**
+- `SessionException` if the session is not open
+- `InvalidParametersException` if transaction not provided
+
+**Note:**
+Only objects that were added with `transaction.CreateOrUpdate()` are saved. See [setValue()](#setvalue).
 
 **Example:**
 ```python
@@ -196,7 +213,9 @@ def computeProductTree(iteration: Iteration, option: Option) -> list[NestedEleme
 - `option` (Option) - The option for which to compute the tree
 
 **Returns:**
-- List of NestedElement objects representing the product hierarchy
+- Flat list of NestedElement objects, in no fixed order. The `ShortName` contains the path, for example
+  `Sat.Payload.Camera`. It is not always unique
+- An empty list if the iteration has no top element or the call fails
 
 **Raises:**  
 - `InvalidParametersException` if iteration or option not provided
@@ -223,21 +242,22 @@ def getElementByParameterType(elements: list, parameterTypeName: str) -> list
 
 **Parameters:**
 - `elements` (list) - List of NestedElement objects to filter
-- `parameterTypeName` (str) - Name of the parameter type to match
+- `parameterTypeName` (str) - Name of the parameter type to match (case-sensitive)
 
 **Returns:**
 - List of elements containing the specified parameter type
 
 **Raises:**
-- `InvalidParametersException` if elements or parameter type name not provided
+- `InvalidParametersException` if the list of elements is `None` or empty, or the name is empty
 
 **Example:**
 ```python
 from comet_sdkp.CDP4Adaptor import getElementByParameterType
 
-# Find all elements with "Mass" parameter
-mass_elements = getElementByParameterType(tree, "Mass")
-print(f"Found {len(mass_elements)} elements with Mass parameter")
+# Find all elements with "mass" parameter
+if tree:
+    mass_elements = getElementByParameterType(tree, "mass")
+    print(f"Found {len(mass_elements)} elements with mass parameter")
 ```
 
 ### getElementByParameterTypeWhereAllValuesAreSet()
@@ -254,10 +274,13 @@ def getElementByParameterTypeWhereAllValuesAreSet(
 
 **Parameters:**
 - `elements` (list) - List of elements to filter
-- `parameterTypeName` (str) - Parameter type name
+- `parameterTypeName` (str) - Parameter type name (case-sensitive)
 
 **Returns:**
 - List of elements with all values set for the parameter
+
+**Raises:**
+- `InvalidParametersException` if the list of elements is `None` or empty, or the name is empty
 
 **Note:**
 Elements are excluded if any parameter value is "-" (unset).
@@ -266,9 +289,9 @@ Elements are excluded if any parameter value is "-" (unset).
 ```python
 from comet_sdkp.CDP4Adaptor import getElementByParameterTypeWhereAllValuesAreSet
 
-# Get elements where ALL Mass values are provided
-complete = getElementByParameterTypeWhereAllValuesAreSet(mass_elements, "Mass")
-print(f"Elements with complete Mass data: {len(complete)}")
+# Get elements where ALL mass values are provided
+complete = getElementByParameterTypeWhereAllValuesAreSet(tree, "mass")
+print(f"Elements with complete mass data: {len(complete)}")
 ```
 
 ### prepareTransaction()
@@ -295,7 +318,7 @@ from comet_sdkp.CDP4Adaptor import prepareTransaction
 
 cloned_iteration, transaction = prepareTransaction(iteration)
 
-# Make modifications...
+# Change a copy of each object and add it with transaction.CreateOrUpdate(copy)
 # Then write changes
 service.write(transaction)
 ```
@@ -309,38 +332,49 @@ Set values for a parameter value set.
 def setValue(
     valueSet: ParameterValueSetBase,
     switchKind: ParameterSwitchKind,
-    values: list[str]
+    newValues: list[str]
 ) -> ParameterValueSetBase
 ```
 
 **Parameters:**
 - `valueSet` (ParameterValueSetBase) - The value set to modify
-- `switchKind` (ParameterSwitchKind) - The switch kind controlling how values are used:
-  - `MANUAL` - User-provided values
-  - `COMPUTED` - Values computed from a formula
-  - `REFERENCE` - Reference to another parameter value
-- `values` (list[str]) - List of string values to set
+- `switchKind` (ParameterSwitchKind) - Which of the three values to set. It also becomes the actual value:
+  - `MANUAL` - A value typed in by the owner
+  - `COMPUTED` - A value calculated by the owner, for example by your script
+  - `REFERENCE` - A value from another source, to compare with
+- `newValues` (list[str]) - List of string values to set. Numbers must be converted with `str()`
 
 **Returns:**
 - The modified value set object
+
+**Raises:**
+- `InvalidParametersException` if the value set is missing, or the values are not a list of strings
+- `ValueError` if the switch kind is not recognized
+
+**Note:**
+`setValue()` only changes the object in memory. Change a copy, and add that copy to the transaction with
+`CreateOrUpdate()`. Without this, `write()` returns `None` (success) but the new value is not saved.
 
 **Example:**
 ```python
 from comet_sdkp.CDP4Adaptor import setValue
 from CDP4Common.EngineeringModelData import ParameterSwitchKind
 
-# Correct usage: pass a ParameterValueSet (e.g. first ValueSet of a parameter)
-value_set = param.ValueSet[0]
-setValue(
-    value_set,
-    ParameterSwitchKind.MANUAL,
-    ["100", "200", "300"]
-)
+# param is a NestedParameter from the product tree, which has a single value set.
+# __implementation__ gives the actual .NET object, which is needed to copy it.
+value_set = param.ValueSet.__implementation__.Clone(False)
+
+# The list has one value for each component, so a parameter such as mass has one value
+setValue(value_set, ParameterSwitchKind.MANUAL, ["100"])
+transaction.CreateOrUpdate(value_set)
 ```
+
+A `Parameter` of an element definition has a list of value sets. Use `parameter.ValueSet[0].Clone(False)` there.
 
 ## Complete Example
 
-Here's a complete example using the API:
+Here's a complete example using the API. It overwrites the mass of every element it finds, so try it on a
+test model:
 
 ```python
 from comet_sdkp.CDP4Adaptor import (
@@ -392,8 +426,8 @@ if iteration.Option:
     print(f"✓ Product tree has {len(tree)} elements")
     
     # Filter by parameter
-    mass_elements = getElementByParameterType(tree, "Mass")
-    print(f"✓ Found {len(mass_elements)} elements with Mass")
+    mass_elements = getElementByParameterType(tree, "mass")
+    print(f"✓ Found {len(mass_elements)} elements with mass")
     
     # Prepare transaction for modifications
     cloned_iteration, transaction = prepareTransaction(iteration)
@@ -401,9 +435,11 @@ if iteration.Option:
     # Modify values
     for element in mass_elements:
         for param in (element.NestedParameter or []):
-            if param.AssociatedParameter.ParameterType.Name == "Mass":
-                for vs in (param.ValueSet or []):
-                    setValue(vs, ParameterSwitchKind.MANUAL, ["50.0"])
+            if param.AssociatedParameter.ParameterType.Name == "mass":
+                # Change a copy and add it to the transaction, otherwise it is not saved
+                value_set = param.ValueSet.__implementation__.Clone(False)
+                setValue(value_set, ParameterSwitchKind.MANUAL, ["50.0"])
+                transaction.CreateOrUpdate(value_set)
     
     # Write changes
     result = service.write(transaction)
@@ -411,11 +447,23 @@ if iteration.Option:
         print(f"✓ Successfully updated {len(mass_elements)} elements")
     else:
         print(f"✗ Write failed: {result}")
+
+# Always close the session
+service.close()
 ```
 
 ## Error Handling
 
-All functions may raise exceptions. Always include error handling:
+Not every error is raised as an exception. When a call to the server or the .NET SDK fails:
+
+| Function | On failure |
+|---|---|
+| `open()`, `close()`, `write()` | Return an error string. They return `None` on success |
+| `openActiveIteration()` | Returns an error string instead of an iteration |
+| `getParticipantModels()`, `getAvailableDomains()`, `computeProductTree()`, `getElementByParameterType()`, `getElementByParameterTypeWhereAllValuesAreSet()` | Return an empty list and log the error |
+| `prepareTransaction()`, `setValue()` | Raise an exception |
+
+Missing or invalid arguments raise an `InvalidParametersException`.
 
 ```python
 from comet_sdkp.CDP4Adaptor import Cdp4SessionService, InvalidParametersException
@@ -423,20 +471,17 @@ from comet_sdkp.CDP4Adaptor import Cdp4SessionService, InvalidParametersExceptio
 service = Cdp4SessionService()
 
 try:
-    service.open("http://localhost:5000", "admin", "password")
-    
-    if not service.isSessionOpen:
-        print("Session failed to open")
-        exit(1)
-    
-    models = service.getParticipantModels()
-    
+    error = service.open("http://localhost:5000", "admin", "password")
 except InvalidParametersException as e:
     print(f"Parameter error: {e}")
     exit(1)
-except Exception as e:
-    print(f"Unexpected error: {e}")
+
+if error is not None:
+    print(f"Login failed: {error}")
     exit(1)
+
+models = service.getParticipantModels()
+service.close()
 ```
 
 ## See Also
