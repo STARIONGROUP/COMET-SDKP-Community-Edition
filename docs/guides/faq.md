@@ -135,8 +135,7 @@ Close the existing session first:
 
 ```python
 if service.isSessionOpen:
-    service.isSessionOpen = False
-    service.session = None
+    service.close()
 
 service.open(url, username, password)
 ```

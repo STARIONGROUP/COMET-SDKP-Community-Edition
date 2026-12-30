@@ -178,6 +178,7 @@ class Cdp4SessionService:
             raise SessionException(error_msg)
 
         try:
+            self.dal = CdpServicesDal(None)
             uri = Uri(serverUri)
             credentials = Credentials(userName, password, uri)
             self.session = Session(self.dal, credentials, self.messageBus)
