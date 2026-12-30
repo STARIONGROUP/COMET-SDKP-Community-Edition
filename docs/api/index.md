@@ -13,6 +13,7 @@ The COMET SDKP API consists of:
 ```{toctree}
 :maxdepth: 3
 
+simple_methods
 comet_sdkp
 ```
 
