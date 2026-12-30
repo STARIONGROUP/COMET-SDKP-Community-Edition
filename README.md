@@ -58,6 +58,24 @@ See the [Installation Guide](docs/guides/installation.md) for details.
 ## Quick Start
 
 ```python
+from comet_sdkp.Comet import Comet, getProductTree, getValue
+
+with Comet.connect("http://localhost:5000", "admin", "password") as comet:
+    iteration = comet.openModel("LOFT")
+
+    for element in getProductTree(iteration):
+        print(element.ShortName, getValue(element, "mass"))
+
+    comet.saveValue(iteration, "Bat", "mass", 21.7)
+```
+
+See [Simple Methods](docs/api/simple_methods.md) for all simple methods, such as adding up a mass budget and working with Excel files.
+
+### More Control
+
+The simple methods are built on `Cdp4SessionService`, which you can also use directly:
+
+```python
 from comet_sdkp.CDP4Adaptor import Cdp4SessionService
 
 service = Cdp4SessionService()
